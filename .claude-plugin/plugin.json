@@ -1,6 +1,6 @@
 {
   "name": "neon-band",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Animated band above the prompt with an avatar, a night city and a crab: topic, plan and current step, weekly and 5-hour limit, context, cache and live cost. In English and German.",
   "author": {
     "name": "Kuroame",

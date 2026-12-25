@@ -3,7 +3,7 @@
 <p align="center">An animated status band for Claude Code: what Claude is doing, how much of your limits is left, and what it costs, in a neon city at night.</p>
 
 <p align="center">
-  <img src="docs/demo.webp" width="900" alt="The band above the prompt while Claude works through a four-step plan. The girl talks, the crab reads, types and hammers, and the bars for limits, context and cache fill up.">
+  <img src="docs/demo.webp" width="900" alt="The band above the prompt while Claude works through a four-step plan. The girl talks, the crab reads, types and hammers, three baby crabs join it while three agents run, and the bars for limits, context and cache fill up.">
 </p>
 
 <p align="center"><sub>Recorded from the mod itself, with sample data.</sub></p>
