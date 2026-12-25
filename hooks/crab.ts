@@ -8,23 +8,30 @@ export const CRAB_H = 28
 const LAP = 20_000
 /** Frames per second while walking: one step is about one pixel. */
 const WALK_FPS = 30
+/** Negative delay: the animation is already this many seconds in, on a whole frame. */
+const ticks = (s: number) => `calc(${-Math.round(s * WALK_FPS)}s/${WALK_FPS})`
 /** It lives in the middle and paces through the middle third while thinking. */
 export const CRAB_START: Crab = { mood: 'idle', since: 0, at: 0.25 }
 
 /** New mood. It only walks while thinking; otherwise it stays where it just was. Same mood = same state, or the animation would start over. */
 export function moveCrab(c: Crab, mood: Mood, now: number): Crab {
   if (c.mood === mood) return c
-  return { ...c, mood, since: now, at: whereIs(c, now) }
+  return { ...c, mood, ...whereIs(c, now) }
 }
 
-/** Position on the lap; while it answers a click it stands still, even when thinking. */
-const whereIs = (c: Crab, now: number) => (c.mood === 'think' && !c.poke ? (c.at + Math.max(0, now - c.since) / LAP) % 1 : c.at)
+/** Position on the lap and the last turn, for a drawing that starts at `now`; while it answers a click it stands still, even when thinking. */
+function whereIs(c: Crab, now: number): Pick<Crab, 'since' | 'at' | 'turned'> {
+  const walked = c.mood === 'think' && !c.poke ? Math.max(0, now - c.since) : 0
+  const at = (c.at + walked / LAP) % 1
+  const sinceEnd = Math.round((at % 0.5) * LAP)
+  return { since: now, at, turned: walked > sinceEnd ? now - sinceEnd : c.turned }
+}
 
 /** Click: hearts and somersault in turn, dizzy from the fifth quick click on; waking it up startles it. */
 export function pokeCrab(c: Crab, isAsleep: boolean, now: number): Crab {
   const n = c.poke && now < c.poke.until ? c.poke.n + 1 : 1
   const mood = isAsleep ? 'wake' : n >= 5 ? 'dizzy' : n % 2 ? 'love' : 'flip'
-  return { ...c, since: now, at: whereIs(c, now), poke: { mood, n, until: now + (mood === 'dizzy' ? 3_000 : 1_600) } }
+  return { ...c, ...whereIs(c, now), poke: { mood, n, until: now + (mood === 'dizzy' ? 3_000 : 1_600) } }
 }
 
 /** Click answer over: carry on as before. A newer click keeps it going. */
@@ -46,7 +53,7 @@ export function countAgent(c: Crab, id: string, isRunning: boolean, now: number)
   if (place >= BABIES) return { ...c, agents }
   const moved = [...(c.moved ?? [])]
   moved[place] = now
-  return { ...c, agents, moved, since: now, at: whereIs(c, now) }
+  return { ...c, agents, moved, ...whereIs(c, now) }
 }
 
 /** Mood for a tool call; null for calls that do nothing visible. */
@@ -133,9 +140,14 @@ const BYE_MS = 800
 
 /**
  * One baby per running agent, in a row behind the crab. When it turns around, they run past it, the first one first.
+ * If it stops in the middle of that, they still finish, so that none stays hidden behind it.
  * They share its clock (`delay`) and its classes for legs, eyes and jumps, so they hardly need frames of their own.
  */
 function babiesSvg(c: Crab, delay: string, isWalking: boolean): { css: string; art: string } {
+  // All in seconds: start of this half of the lap, and how long ago the crab turned, by its own way and by the clock.
+  const half = c.at < 0.5 ? 0 : LAP / 2000
+  const way = (c.at % 0.5) * LAP / 1000
+  const clock = (c.since - (c.turned ?? -Infinity)) / 1000
   const rows = (c.moved ?? []).map((at, i) => {
     const isHere = i < (c.agents?.length ?? 0)
     const age = c.since - at
@@ -145,9 +157,13 @@ function babiesSvg(c: Crab, delay: string, isWalking: boolean): { css: string; a
     const right = 39 + 17 * i
     const turn = 1 + 0.7 * i
     const pct = Number(((turn * 100_000) / LAP).toFixed(2))
+    const passed = Math.min(clock, turn)
+    // Their own run goes by the clock. It rules until they are past the crab, or until the crab's way has caught up.
+    const until = half + (isWalking ? passed + Math.max(0, turn - way) : turn)
+    const run = `t${i} ${LAP / 1000}s steps(${Math.round(turn * WALK_FPS)})`
     const move = isHere ? (age < POP_MS ? 'pop' : '') : 'bye'
     return {
-      css: `.t${i}{transform:translateX(${left}px);animation:t${i} ${LAP / 1000}s steps(${Math.round(turn * WALK_FPS)}) ${delay} infinite${isWalking ? '' : ' paused'}}@keyframes t${i}{0%,100%{transform:translateX(${right}px)}${pct}%,50%{transform:translateX(${left}px)}${50 + pct}%{transform:translateX(${right}px)}}`,
+      css: `.t${i}{transform:translateX(${half ? right : left}px);animation:${isWalking ? `${run} ${delay} infinite,` : ''}${run} ${ticks(half + passed)} ${Number((until * 1000 / LAP).toFixed(5))}}@keyframes t${i}{0%,100%{transform:translateX(${right}px)}${pct}%,50%{transform:translateX(${left}px)}${50 + pct}%{transform:translateX(${right}px)}}`,
       art: `<g class="t t${i}"><g${move && ` class="${move}" style="animation-delay:${-age}ms"`}><g class="bob${i % 2 ? ' odd' : ''}"><g class="body">${BABY_ART}</g></g></g></g>`,
     }
   }).filter((row) => row !== null)
@@ -165,7 +181,7 @@ export function crabSvg(c: Crab, mood: Mood): string {
   const { prop, css } = ACT[mood]
   const x = (p: number) => `transform:translateX(calc(50vw - 13px + 33vw*${Number((p - 0.5).toFixed(4))}))`
   const eyes = EYES[mood] ?? px(3, 2, 1, 2, INK, 'eye') + px(9, 2, 1, 2, INK, 'eye')
-  const delay = `calc(${-Math.round(c.at * LAP / 1000 * WALK_FPS)}s/${WALK_FPS})`
+  const delay = ticks(c.at * LAP / 1000)
   const walk = mood === 'think' ? `animation:walk ${LAP / 1000}s steps(${LAP / 2000 * WALK_FPS}) ${delay} infinite` : ''
   const babies = babiesSvg(c, delay, mood === 'think')
   return (

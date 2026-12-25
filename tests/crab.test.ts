@@ -81,8 +81,25 @@ test('Crab: a baby pops up once, and a click or a new mood keeps the babies', ()
   expect(calmCrab(poked, 9_000)).toEqual({ ...born, since: 9_000 })
 })
 
-test('Crab: the babies trail behind it and only move while it walks', () => {
+test('Crab: babies on their way past it finish the turn when it stops, and none stays hidden behind it', () => {
+  let c = moveCrab(CRAB_START, 'think', 0)
+  for (const id of ['a1', 'a2', 'a3']) c = countAgent(c, id, true, 0)
+  // The right end is reached after 5 s; 1.2 s later the third baby is right behind the crab.
+  const stopped = moveCrab(c, 'write', 6_200)
+  expect(stopped.turned).toBe(5_000)
+  // It rests on the right and gets there from where it is: 11.2 s into the lap, until 12.4 s (62 % of it).
+  expect(crabSvg(stopped, 'write')).toContain('.t2{transform:translateX(73px);animation:t2 20s steps(72) calc(-336s/30) 0.62}')
+  // A new mood in the middle of it goes on from there; walking on keeps a finished baby on its side.
+  expect(crabSvg(moveCrab(stopped, 'run', 6_800), 'run')).toContain('calc(-354s/30) 0.62}')
+  const walksOn = moveCrab(moveCrab(stopped, 'run', 6_800), 'think', 60_000)
+  expect(walksOn.turned).toBe(5_000)
+  expect(crabSvg(walksOn, 'think')).toContain('animation:t2 20s steps(72) calc(-336s/30) infinite,t2 20s steps(72) calc(-372s/30) 0.68}')
+  // The next end starts a new turn.
+  expect(moveCrab(walksOn, 'write', 60_000 + 8_800 + 500).turned).toBe(68_800)
+})
+
+test('Crab: the babies trail behind it and rest while it stands', () => {
   const c = countAgent(moveCrab(CRAB_START, 'think', 0), 'a1', true, 0)
-  expect(crabSvg(c, 'think')).toContain('animation:t0 20s steps(30) calc(-150s/30) infinite}')
-  expect(crabSvg(c, 'write')).toContain('animation:t0 20s steps(30) calc(-150s/30) infinite paused}')
+  expect(crabSvg(c, 'think')).toContain('.t0{transform:translateX(-23px);animation:t0 20s steps(30) calc(-150s/30) infinite,')
+  expect(crabSvg(c, 'write')).toContain('.t0{transform:translateX(-23px);animation:t0 20s steps(30) calc(-30s/30) 0.05}')
 })
