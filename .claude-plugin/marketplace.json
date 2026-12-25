@@ -1,0 +1,12 @@
+{
+  "name": "neon-band",
+  "description": "An animated status band for Claude Code.",
+  "owner": { "name": "Kuroame", "url": "https://github.com/kuroamescript" },
+  "plugins": [
+    {
+      "name": "neon-band",
+      "description": "Animated band above the prompt: topic, plan, limits, context, cache and live cost.",
+      "source": "./"
+    }
+  ]
+}

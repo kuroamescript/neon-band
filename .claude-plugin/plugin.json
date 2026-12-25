@@ -1,0 +1,58 @@
+{
+  "name": "neon-band",
+  "version": "1.0.0",
+  "description": "Animated band above the prompt with an avatar, a night city and a crab: topic, plan and current step, weekly and 5-hour limit, context, cache and live cost. In English and German.",
+  "author": {
+    "name": "Kuroame",
+    "url": "https://github.com/kuroamescript"
+  },
+  "homepage": "https://github.com/kuroamescript/neon-band",
+  "repository": "https://github.com/kuroamescript/neon-band",
+  "license": "MIT",
+  "keywords": [
+    "band",
+    "status",
+    "limits",
+    "cost",
+    "theme",
+    "anime"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Language of the texts. auto: German if the system language is German, otherwise English.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "en",
+        "de"
+      ]
+    },
+    "animations": {
+      "type": "boolean",
+      "title": "Animations",
+      "description": "Off: every picture and the cherry blossoms in the background stand still, which also saves power.",
+      "default": true
+    },
+    "theme": {
+      "type": "boolean",
+      "title": "Sakura look",
+      "description": "Off: the band leaves the colors and background of the app alone.",
+      "default": true
+    },
+    "lockTheme": {
+      "type": "boolean",
+      "title": "Keep the Sakura look",
+      "description": "On: other color mods cannot replace the Sakura look. Off: the look set last wins.",
+      "default": false
+    },
+    "topics": {
+      "type": "boolean",
+      "title": "Topic by Haiku",
+      "description": "On: each new message goes to Claude Haiku once, which names the topic in a few words. Off: the band shows the first line of the first message and sends nothing.",
+      "default": true
+    }
+  }
+}
