@@ -29,8 +29,24 @@ export function pokeCrab(c: Crab, isAsleep: boolean, now: number): Crab {
 
 /** Click answer over: carry on as before. A newer click keeps it going. */
 export function calmCrab(c: Crab, now: number): Crab {
-  if (!c.poke || now < c.poke.until) return c
-  return { mood: c.mood, since: now, at: c.at }
+  const { poke, ...rest } = c
+  if (!poke || now < poke.until) return c
+  return { ...rest, since: now }
+}
+
+/** More babies would crowd the line; the speech bubble has the exact number. */
+const BABIES = 5
+
+/** An agent starts or ends: a baby takes the next place in the row, or the last one leaves. */
+export function countAgent(c: Crab, id: string, isRunning: boolean, now: number): Crab {
+  const old = c.agents ?? []
+  if (old.includes(id) === isRunning) return c
+  const agents = isRunning ? [...old, id] : old.filter((a) => a !== id)
+  const place = Math.min(old.length, agents.length)
+  if (place >= BABIES) return { ...c, agents }
+  const moved = [...(c.moved ?? [])]
+  moved[place] = now
+  return { ...c, agents, moved, since: now, at: whereIs(c, now) }
 }
 
 /** Mood for a tool call; null for calls that do nothing visible. */
@@ -109,22 +125,56 @@ const EYES: Partial<Record<Mood, string>> = {
   dizzy: pair([2.5, 1.5, 1, 1], [4.5, 1.5, 1, 1], [3.5, 2.5, 1, 1], [2.5, 3.5, 1, 1], [4.5, 3.5, 1, 1]),
 }
 
+/** Lighter than the big crab, so the babies stay visible when they pass behind it. */
+const BABY = '#ffa268'
+const BABY_ART = [1, 4].map((x) => px(x, 3, 1, 1, BABY, 'a') + px(x + 1, 3, 1, 1, BABY, 'b')).join('') + px(1, 0, 5, 3, BABY) + px(0, 1, 1, 1, BABY) + px(6, 1, 1, 1, BABY) + px(2, 1, 1, 1, INK, 'eye') + px(4, 1, 1, 1, INK, 'eye')
+const POP_MS = 600
+const BYE_MS = 800
+
+/**
+ * One baby per running agent, in a row behind the crab. When it turns around, they run past it, the first one first.
+ * They share its clock (`delay`) and its classes for legs, eyes and jumps, so they hardly need frames of their own.
+ */
+function babiesSvg(c: Crab, delay: string, isWalking: boolean): { css: string; art: string } {
+  const rows = (c.moved ?? []).map((at, i) => {
+    const isHere = i < (c.agents?.length ?? 0)
+    const age = c.since - at
+    if (!isHere && age >= BYE_MS) return null
+    // Distance from the middle of the crab: half of it, half a baby and a gap. On the right they also keep clear of the laptop and the hammer.
+    const left = -23 - 17 * i
+    const right = 39 + 17 * i
+    const turn = 1 + 0.7 * i
+    const pct = Number(((turn * 100_000) / LAP).toFixed(2))
+    const move = isHere ? (age < POP_MS ? 'pop' : '') : 'bye'
+    return {
+      css: `.t${i}{transform:translateX(${left}px);animation:t${i} ${LAP / 1000}s steps(${Math.round(turn * WALK_FPS)}) ${delay} infinite${isWalking ? '' : ' paused'}}@keyframes t${i}{0%,100%{transform:translateX(${right}px)}${pct}%,50%{transform:translateX(${left}px)}${50 + pct}%{transform:translateX(${right}px)}}`,
+      art: `<g class="t t${i}"><g${move && ` class="${move}" style="animation-delay:${-age}ms"`}><g class="bob${i % 2 ? ' odd' : ''}"><g class="body">${BABY_ART}</g></g></g></g>`,
+    }
+  }).filter((row) => row !== null)
+  return { css: rows.map((r) => r.css).join(''), art: rows.length ? `<g transform="translate(6 ${CRAB_H - 9})" shape-rendering="crispEdges">${rows.map((r) => r.art).join('')}</g>` : '' }
+}
+const BABY_CSS =
+  '.pop,.bye{transform-box:fill-box;transform-origin:50% 100%}.pop{animation:pop .6s steps(9)}.bye{animation:bye .8s steps(12) forwards}.bob{animation:hop 1.2s steps(1) infinite}.odd{animation-delay:-.6s}' +
+  '@keyframes pop{0%{transform:scale(0)}50%{transform:translateY(-6px) scale(1.2)}}@keyframes bye{50%{opacity:1;transform:translateY(-6px)}100%{opacity:0;transform:translateY(-12px) scale(.4)}}'
+
 /**
  * The line above the footer with the crab on it, as wide as the band (100vw = width of this image).
- * The source depends only on mood, starting point and click count (every click restarts): if they stay the same, the animation keeps running through a redraw.
+ * The source depends only on mood, starting point, babies and click count (every click restarts): if they stay the same, the animation keeps running through a redraw.
  */
 export function crabSvg(c: Crab, mood: Mood): string {
   const { prop, css } = ACT[mood]
   const x = (p: number) => `transform:translateX(calc(50vw - 13px + 33vw*${Number((p - 0.5).toFixed(4))}))`
   const eyes = EYES[mood] ?? px(3, 2, 1, 2, INK, 'eye') + px(9, 2, 1, 2, INK, 'eye')
-  const walk = mood === 'think' ? `animation:walk ${LAP / 1000}s steps(${LAP / 2000 * WALK_FPS}) calc(${-Math.round(c.at * LAP / 1000 * WALK_FPS)}s/${WALK_FPS}) infinite` : ''
+  const delay = `calc(${-Math.round(c.at * LAP / 1000 * WALK_FPS)}s/${WALK_FPS})`
+  const walk = mood === 'think' ? `animation:walk ${LAP / 1000}s steps(${LAP / 2000 * WALK_FPS}) ${delay} infinite` : ''
+  const babies = babiesSvg(c, delay, mood === 'think')
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${CRAB_H}" data-n="${c.poke?.n ?? 0}">` +
     `<style>.x{${x(Number((1 - Math.abs(1 - 2 * c.at)).toFixed(4)))};${walk}}@keyframes walk{0%,100%{${x(0)}}50%{${x(1)}}}` +
-    `.body{transform-box:fill-box;transform-origin:50% 100%}.eye{transform-box:fill-box;transform-origin:50% 50%;animation:blink 4.3s steps(1) infinite}${css}${FRAMES}` +
-    `@media(prefers-reduced-motion:reduce){*{animation:none!important}.h1,.h2,.spark,.z2,.o1,.o2{opacity:0}.h0,.z1{opacity:1}}</style>` +
+    `.body{transform-box:fill-box;transform-origin:50% 100%}.eye{transform-box:fill-box;transform-origin:50% 50%;animation:blink 4.3s steps(1) infinite}${css}${FRAMES}${babies.css && BABY_CSS + babies.css}` +
+    `@media(prefers-reduced-motion:reduce){*{animation:none!important}.h1,.h2,.spark,.z2,.o1,.o2,.bye{opacity:0}.h0,.z1{opacity:1}}</style>` +
     `<rect y="${CRAB_H - 1}" width="100%" height="1" fill="${colors.line}" fill-opacity=".85"/>` +
-    `<g class="x"><g transform="translate(0 ${CRAB_H - 17})" shape-rendering="crispEdges">` +
+    `<g class="x">${babies.art}<g transform="translate(0 ${CRAB_H - 17})" shape-rendering="crispEdges">` +
     `<g class="body">${[2, 8].map((i) => px(i, 6, 1, 2, BODY, 'a') + px(i + 2, 6, 1, 2, BODY, 'b')).join('')}${px(1, 0, 11, 6, BODY)}${px(0, 3, 1, 2, BODY, 'l')}${px(12, 3, 1, 2, BODY, 'r')}${eyes}</g>${prop}` +
     `</g></g></svg>`
   )

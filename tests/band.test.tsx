@@ -700,3 +700,32 @@ test('/neon-band background with the look turned off: saved, but with a hint', {
   expect(own.store.pictures).toEqual({ background: 'none' })
   await own.end()
 })
+
+test('Agents: babies and number appear with each start and leave with each end, also while Claude itself is done', { options: { language: 'en' } }, async ($, on) => {
+  engine(on, () => ({ rateLimits: SAVED, context: { window: 200_000 } }), {})
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }) as never)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const seen = async () => {
+    const texts = (await ui.findAll({ type: 'Text' })).map((x) => x.text ?? '')
+    return [texts.find((x) => /agent/.test(x)), (JSON.stringify(await ui.find({ key: 'crab' })).match(/class=\\"t t\d/g) ?? []).length]
+  }
+  const start = (agentId: string) => $.turn.start({ text: 'x', turnId: agentId, agentId })
+  const end = (agentId: string, reason: 'answer' | 'aborted') => $.turn.complete({ turnId: agentId, agentId, answer: '', durationMs: 1, isAborted: reason === 'aborted', reason } as never)
+  expect(await seen()).toEqual([undefined, 0])
+  await start('a1')
+  expect(await seen()).toEqual(['· 1 agent', 1])
+  await start('a2')
+  await $.turn.start({ text: 'x', turnId: 't1' })
+  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  expect(await seen()).toEqual(['· 2 agents', 2])
+  await end('a1', 'answer')
+  await end('a2', 'aborted')
+  expect((await seen())[0]).toBe(undefined)
+  // Left over from a session that broke off: the next start clears them.
+  await start('a3')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(await seen()).toEqual([undefined, 0])
+  await ui.unmount()
+})

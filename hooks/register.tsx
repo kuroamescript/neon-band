@@ -4,7 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { c } from './colors'
-import { calmCrab, CRAB_H, CRAB_START, crabSvg, moodOfTool, moveCrab, pokeCrab, shownMood } from './crab'
+import { calmCrab, countAgent, CRAB_H, CRAB_START, crabSvg, moodOfTool, moveCrab, pokeCrab, shownMood } from './crab'
 import { actionOf, AV_H, AV_W, avatarSvg, bandText, CACHE_TTL_MIN, cacheState, cardSvg, chatTip, chipOf, costText, dotsSvg, firstLine, fmtCountdown, fmtWhen, FULL, GIRL_START, iconSvg, judgeable, MOON_SVG, moveGirl, newestLimits, paceOf, parseTopic, petals, planFrom, ponyWarn, pulseSvg, savedLimits, statsH, statsSvg, STATS_W, statusLine, statusOf, tipSvg, topicPrompt, turnInfo, turnText, turnUsd, WHITE } from './logic'
 import type { Icon, View } from './logic'
 import { LOOK, problems, SCENE, SCENE_ID } from './look'
@@ -36,6 +36,13 @@ async function crabTo($: EngineInterface, mood: Mood) {
   try {
     const now = await $.clock.now()
     await update($, crab, (c) => moveCrab(c, mood, now))
+  } catch {}
+}
+// Counted from the turns, because $.agent.list() leaves out the agents of a workflow. A stopped agent reports its end too.
+async function agentTo($: EngineInterface, id: string, isRunning: boolean) {
+  try {
+    const now = await $.clock.now()
+    await update($, crab, (c) => countAgent(c, id, isRunning, now))
   } catch {}
 }
 async function girlTo($: EngineInterface, working: boolean) {
@@ -183,7 +190,9 @@ export const register: Register = (on, options) => {
       $.ui.invalidate('ui.render')
     }
     // Pictures first, then the look: otherwise the cherry blossoms would flash up at the start. Broken storage must not hold up the start.
-    await Promise.all([pictures(), loadLimits($), loadChat($), wakeGirl($)].map((p) => p.catch(() => {})))
+    // Agents counted before a restart never report their end.
+    const noAgents = update($, crab, ({ agents, moved, ...rest }) => rest)
+    await Promise.all([pictures(), loadLimits($), loadChat($), wakeGirl($), noAgents].map((p: Promise<unknown>) => p.catch(() => {})))
     if (options.theme !== false) await $.theme.set(look())
     // Runs on the side, the start does not wait for it.
     void forgetOld($).catch(() => {})
@@ -282,7 +291,8 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (!e.agentId) {
+    if (e.agentId) await agentTo($, e.agentId, true)
+    else {
       const [startedAt, usage] = await Promise.all([$.clock.now(), $.session.usage()])
       await Promise.all([crabTo($, 'think'), girlTo($, true)])
       await update($, turn, () => ({ startedAt, baseUsd: usage.cost?.usd ?? 0, ms: null, usd: null }))
@@ -310,7 +320,8 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    if (!e.agentId) {
+    if (e.agentId) await agentTo($, e.agentId, false)
+    else {
       await Promise.all([crabTo($, e.reason === 'answer' ? 'cheer' : 'idle'), girlTo($, false)])
       const usd = (await $.session.usage()).cost?.usd ?? null
       // Nobody reports the last plan step as done: the app ticks it off when the turn ends normally, so the band does too.
@@ -378,6 +389,7 @@ export const register: Register = (on, options) => {
       const chip = chipOf(!!v.warn, v.working)
       const st = v.status
       const note = pony ? ponyWarn(pony) : null
+      const agents = crabNow.agents?.length ?? 0
       const mood = shownMood(crabNow, v.working, cache.kind === 'cold', !!v.warn)
       const turnLine = v.turn && turnText(v.turn)
       // An empty, freely placed child lifts its Box above the background images before it (the app then gives it a layer of its own).
@@ -422,6 +434,7 @@ export const register: Register = (on, options) => {
                           <Box flexDirection="row" alignItems="center" gap="xs">
                             <Svg source={pic(pulseSvg(chip.color, v.working))} alt="" width={16} height={16} />
                             <Text weight="bold" color={chip.color}>{chip.label}</Text>
+                            {agents > 0 && <Text color={c.soft} wrap="truncate-end">· {t.agents(agents)}</Text>}
                           </Box>
                           <Text weight="bold" size="heading" color={WHITE} wrap="wrap" maxLines={2}>{st.topic ?? (st.step || st.now ? t.noTopic : t.hello)}</Text>
                           {st.step && (

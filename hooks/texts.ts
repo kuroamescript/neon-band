@@ -8,6 +8,7 @@ const de = {
   warn: 'Achtung',
   busy: 'Arbeitet',
   ready: 'Bereit',
+  agents: (n: number) => `${n} ${n === 1 ? 'Agent' : 'Agenten'}`,
   topicSystem:
     'Nenne in höchstens 5 deutschen Wörtern, woran in dieser Nachricht an einen KI-Programmierassistenten gearbeitet werden soll (z. B. "neon-band Statusanzeige"). ' +
     'Antworte NUR mit dem Thema, nie mit einem Satz über die Nachricht. Nennt sie keins (z. B. "ja mach", "weiter") oder ist sie eine automatische Meldung, antworte "-". Nichts erfinden.',
@@ -79,6 +80,7 @@ const en: Texts = {
   warn: 'Warning',
   busy: 'Working',
   ready: 'Ready',
+  agents: (n) => `${n} ${n === 1 ? 'agent' : 'agents'}`,
   topicSystem:
     'In at most 5 words, and in the language of the message, name what this message to an AI coding assistant asks to work on (e.g. "neon-band status display"). ' +
     'Answer ONLY with the topic, never with a sentence about the message. If it names none (e.g. "yes do it", "continue") or is an automatic notice, answer "-". Do not invent anything.',

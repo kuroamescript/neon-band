@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { calmCrab, CRAB_START, crabSvg, moodOfTool, moveCrab, pokeCrab, shownMood } from '../hooks/crab'
-import type { Mood } from '../types'
+import { calmCrab, countAgent, CRAB_START, crabSvg, moodOfTool, moveCrab, pokeCrab, shownMood } from '../hooks/crab'
+import type { Crab, Mood } from '../types'
 
 test('Crab: only walks while thinking and carries on where it stopped', () => {
   const walking = moveCrab({ ...CRAB_START, at: 0 }, 'think', 1_000)
@@ -49,4 +49,40 @@ test('Crab: clicks alternate, quick ones make it dizzy, then it walks on from th
   expect(calmCrab(c, 7_000)).toBe(c)
   expect(calmCrab(c, 18_000)).toEqual({ mood: 'think', since: 18_000, at: 0.25 })
   expect(pokeCrab(CRAB_START, true, 0).poke?.mood).toBe('wake')
+})
+
+test('Crab: every running agent adds a baby, five at most, and joining does not move the crab', () => {
+  let c = moveCrab({ ...CRAB_START, at: 0 }, 'think', 0)
+  const babies = (now: Crab, mood: Mood = 'think') => (crabSvg(now, mood).match(/class="t t\d"/g) ?? []).length
+  expect(babies(c)).toBe(0)
+  for (let i = 1; i <= 7; i++) c = countAgent(c, `a${i}`, true, i * 1_000)
+  expect(c.agents).toHaveLength(7)
+  expect(babies(c)).toBe(5)
+  // The sixth and seventh only change the number: the drawing stays the same, so nothing restarts.
+  expect(c.since).toBe(5_000)
+  expect(c.at).toBe(0.25)
+  // Heard twice, or the end of an agent nobody saw start: no change.
+  expect(countAgent(c, 'a7', true, 9_000)).toBe(c)
+  expect(countAgent(c, 'x', false, 9_000)).toBe(c)
+  // Any agent may end first, the baby in the last place leaves.
+  for (const [i, id] of ['a1', 'a2', 'a3'].entries()) c = countAgent(c, id, false, 10_000 + i)
+  expect(c.agents).toEqual(['a4', 'a5', 'a6', 'a7'])
+  expect(crabSvg(c, 'think')).toContain('class="bye"')
+  expect(babies(moveCrab(c, 'write', 12_000), 'write')).toBe(4)
+})
+
+test('Crab: a baby pops up once, and a click or a new mood keeps the babies', () => {
+  const born = countAgent(CRAB_START, 'a1', true, 1_000)
+  expect(crabSvg(born, 'idle')).toContain('class="pop" style="animation-delay:0ms"')
+  // Next mood in the middle of it: the motion goes on instead of starting over; later it is over.
+  expect(crabSvg(moveCrab(born, 'run', 1_200), 'run')).toContain('animation-delay:-200ms')
+  expect(crabSvg(moveCrab(born, 'run', 3_000), 'run').includes('class="pop"')).toBe(false)
+  const poked = pokeCrab(born, false, 5_000)
+  expect(calmCrab(poked, 9_000)).toEqual({ ...born, since: 9_000 })
+})
+
+test('Crab: the babies trail behind it and only move while it walks', () => {
+  const c = countAgent(moveCrab(CRAB_START, 'think', 0), 'a1', true, 0)
+  expect(crabSvg(c, 'think')).toContain('animation:t0 20s steps(30) calc(-150s/30) infinite}')
+  expect(crabSvg(c, 'write')).toContain('animation:t0 20s steps(30) calc(-150s/30) infinite paused}')
 })

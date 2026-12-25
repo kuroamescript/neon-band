@@ -32,6 +32,7 @@ Then start a new session.
 - **Cache.** How long the prompt cache stays warm. After that, your next message reads the whole chat again and uses up more of your limit.
 - **Cost.** For the session and for the current turn, updated while Claude works.
 - **Two characters.** The girl talks while Claude works and starts to sweat when a limit runs low. The crab has its own animation for thinking, reading, writing, running commands, errors and success. You can click it.
+- **Running agents.** A baby crab joins the crab for every agent that is running, five at most. The exact number is in the speech bubble.
 
 If you also use [Ponytail](https://github.com/DietrichGebert/ponytail), the band shows its warnings and gets three buttons: Review, Audit and Board. Without Ponytail those are simply not there.
 
