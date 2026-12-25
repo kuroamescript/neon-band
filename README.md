@@ -2,6 +2,8 @@
 
 <p align="center">An animated status band for Claude Code: what Claude is doing, how much of your limits is left, and what it costs, in a neon city at night.</p>
 
+<p align="center"><b>Version 1.1.1</b> · <a href="#changelog">What changed</a></p>
+
 <p align="center">
   <img src="docs/demo.webp" width="900" alt="The band above the prompt while Claude works through a four-step plan. The girl talks, the crab reads, types and hammers, three baby crabs join it while three agents run, and the bars for limits, context and cache fill up.">
 </p>
@@ -71,6 +73,28 @@ Everything else stays on your computer. The mod saves the last limits, the paths
 - Built and used on Linux with the Claude desktop app and Claude Code 2.1.358. The code covers macOS and Windows, but nobody has tried it there yet. Reports are welcome in the [issues](https://github.com/kuroamescript/neon-band/issues).
 - Costs are the estimate Claude Code itself reports.
 - After you switch accounts, an idle chat may show the old limits until its next answer.
+
+## Changelog
+
+**1.1.1** (2026-12-26)
+
+- Fixed: a baby crab could stay hidden behind the big crab when it stopped right after turning around.
+
+**1.1.0** (2026-12-25)
+
+- New: a baby crab for every running agent, five at most, and the exact number in the speech bubble.
+- New demo clip.
+
+**1.0.0** (2026-12-25)
+
+- First public release.
+
+`claude plugin list` shows the version you have. To update, run these in a terminal and start a new session:
+
+```sh
+claude plugin marketplace update neon-band
+claude plugin update neon-band@neon-band
+```
 
 ## Development
 
