@@ -230,7 +230,7 @@ const OTHER = {
   },
 }
 for (const [lockTheme, want] of [[false, 1], [true, 0]] as const)
-  test(`Another theme: ${lockTheme ? 'Sakura stays when locked' : 'comes through without the setting'}`, { plugins: [OTHER], options: { lockTheme } }, async ($, on) => {
+  test(`Another theme: ${lockTheme ? 'Neon Night stays when locked' : 'comes through without the setting'}`, { plugins: [OTHER], options: { lockTheme } }, async ($, on) => {
     const seen: string[] = []
     engine(on, () => ({ rateLimits: SAVED, context: { window: 200_000 } }), {}, () => NOW, seen)
     await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -624,7 +624,7 @@ async function ownPictures($: Parameters<TestBody>[0], on: On, pictures: unknown
   on('ui.toast', (_, e) => (toasts.push(e.text), { value: undefined }) as never)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const window = await $.ui.mount({ plugin: 'neon-band', surface: 'desktop', component: 'Backdrop', props: { scene: 'sakura', plugin: 'neon-band', glass: false } } as never)
+  const window = await $.ui.mount({ plugin: 'neon-band', surface: 'desktop', component: 'Backdrop', props: { scene: 'neon-night', plugin: 'neon-band', glass: false } } as never)
   const see = async () => {
     const svgs = async (ui: Pick<typeof band, 'findAll'>) => (await ui.findAll({ type: 'Svg' })).map((s) => ({ alt: String(s.props?.alt), source: String(s.props?.source) }))
     const [b, w] = [await svgs(band), await svgs(window)]
@@ -635,7 +635,7 @@ async function ownPictures($: Parameters<TestBody>[0], on: On, pictures: unknown
   return { store, themes, toasts, see, run, labels, end: async () => void (await Promise.all([band.unmount(), window.unmount()])) }
 }
 
-test('Custom pictures: saved ones replace avatar, city and cherry blossoms at the start', async ($, on) => {
+test('Custom pictures: saved ones replace avatar, city and the night skyline at the start', async ($, on) => {
   const own = await ownPictures($, on, { avatar: '/home/u/me.png', panel: '/city.webp', background: '/forest.svg' })
   const now = await own.see()
   expect(own.toasts).toEqual([])
@@ -656,7 +656,7 @@ for (const [name, pictures, hints] of [
     const now = await own.see()
     expect(own.toasts).toHaveLength(hints)
     expect([now.isNazuna, now.isCity]).toEqual([true, true])
-    expect(now.window?.alt).toBe('Falling cherry blossoms')
+    expect(now.window?.alt).toBe('City under the moon')
     await own.end()
   })
 
@@ -673,14 +673,14 @@ test('/neon-band: a picture applies at once and stays saved, without a file the 
   await own.end()
 })
 
-test('/neon-band background: drawing, nothing, cherry blossoms again', async ($, on) => {
+test('/neon-band background: drawing, nothing, the night skyline again', async ($, on) => {
   const own = await ownPictures($, on, undefined)
   await own.run('background /forest.svg')
   expect((await own.see()).window?.source).toContain('M0 0h9')
   await own.run('background none')
   await own.run('background petals')
-  expect((await own.see()).window?.alt).toBe('Falling cherry blossoms')
-  // Start, drawing, nothing (colors only), cherry blossoms.
+  expect((await own.see()).window?.alt).toBe('City under the moon')
+  // Start, drawing, nothing (colors only), the night skyline.
   expect(own.themes.map((x) => x !== undefined)).toEqual([true, true, false, true])
   await own.end()
 })
@@ -695,7 +695,7 @@ test('/neon-band with wrong input: says why and changes nothing', async ($, on) 
 
 test('/neon-band background with the look turned off: saved, but with a hint', { options: { theme: false } }, async ($, on) => {
   const own = await ownPictures($, on, undefined)
-  expect(await own.run('background none')).toContain('Sakura look')
+  expect(await own.run('background none')).toContain('Neon Night theme')
   expect(own.themes).toEqual([])
   expect(own.store.pictures).toEqual({ background: 'none' })
   await own.end()
@@ -728,4 +728,28 @@ test('Agents: babies and number appear with each start and leave with each end, 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(await seen()).toEqual([undefined, 0])
   await ui.unmount()
+})
+
+for (const drawsScene of [true, false])
+  test(`Desktop requests the night scene: ${drawsScene}, only use a still skyline when needed`, async ($, on) => {
+    const clock = mock.clock(on, { now: NOW })
+    const themes: string[] = []
+    engine(on, () => ({ rateLimits: SAVED, context: { window: 200_000 } }), {}, null, themes)
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const scene = drawsScene ? await $.ui.mount({ plugin: 'neon-band', surface: 'desktop', component: 'Backdrop', props: { scene: 'neon-night', plugin: 'neon-band', glass: false } } as never) : null
+    if (scene) expect((await scene.find({ type: 'Svg' }))?.props?.alt).toBe('City under the moon')
+    await clock.advance(3000)
+    expect(themes).toHaveLength(drawsScene ? 1 : 2)
+    expect(themes.at(-1)?.includes('"vector"')).toBe(!drawsScene)
+    await scene?.unmount()
+    await ui.unmount()
+  })
+
+test('Locked Neon Night keeps its skyline even when mac-glas sets a theme', { plugins: [{ ...OTHER, name: 'mac-glas' }], options: { lockTheme: true } }, async ($, on) => {
+  const seen: string[] = []
+  engine(on, () => ({ rateLimits: SAVED, context: { window: 200_000 } }), {}, () => NOW, seen)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(seen).toHaveLength(2)
+  expect(seen.every(s => s.includes('neon-night'))).toBe(true)
 })

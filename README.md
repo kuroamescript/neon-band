@@ -2,10 +2,10 @@
 
 <p align="center">An animated status band for Claude Code: what Claude is doing, how much of your limits is left, and what it costs, in a neon city at night.</p>
 
-<p align="center"><b>Version 1.1.1</b> · <a href="#changelog">What changed</a></p>
+<p align="center"><b>Version 1.2.0</b> · <a href="#changelog">What changed</a></p>
 
 <p align="center">
-  <img src="docs/demo.webp" width="900" alt="The band above the prompt while Claude works through a four-step plan. The girl talks, the crab reads, types and hammers, three baby crabs join it while three agents run, and the bars for limits, context and cache fill up.">
+  <img src="docs/demo.webp" width="900" alt="A window with a neon city at night as its background: moon, drifting clouds and a skyline in a pink glow. The view moves in on the band above the prompt while Claude works through a four-step plan. The girl talks, the crab reads, types and hammers, three baby crabs join it while three agents run, and the bars for limits, context and cache fill up.">
 </p>
 
 <p align="center"><sub>Recorded from the mod itself, with sample data.</sub></p>
@@ -34,6 +34,7 @@ Then start a new session.
 - **Cache.** How long the prompt cache stays warm. After that, your next message reads the whole chat again and uses up more of your limit.
 - **Cost.** For the session and for the current turn, updated while Claude works.
 - **Two characters.** The girl talks while Claude works and starts to sweat when a limit runs low. The crab has its own animation for thinking, reading, writing, running commands, errors and success. You can click it.
+- **A night city for the whole window.** The city of the band continues behind the conversation: clouds drift by, windows light up and go dark, and now and then a shooting star crosses the sky. You can turn it off or use your own drawing.
 - **Running agents.** A baby crab joins the crab for every agent that is running, five at most. The exact number is in the speech bubble.
 
 If you also use [Ponytail](https://github.com/DietrichGebert/ponytail), the band shows its warnings and gets three buttons: Review, Audit and Board. Without Ponytail those are simply not there.
@@ -46,8 +47,8 @@ Change them with `/plugin configure neon-band@neon-band`, then restart Claude Co
 |---|---|---|
 | Language | `auto` | English or German. `auto` follows your system language. |
 | Animations | on | Off: everything stands still, which also saves power. "Reduce motion" in your system settings does the same. |
-| Sakura look | on | Pink colors and falling cherry blossoms for the whole window. Off: the app keeps its own look and you only get the band. |
-| Keep the Sakura look | off | On: other color mods cannot replace the Sakura look. |
+| Neon Night theme | on | The night city behind the conversation, with indigo surfaces and cyan accents. In light mode the city lies in a pale lavender haze. Off: the app keeps its own theme and you only get the band. |
+| Keep the Neon Night theme | off | On: other color mods cannot replace the Neon Night theme. |
 | Topic by Haiku | on | See [Privacy](#privacy). |
 
 ## Your own pictures
@@ -59,7 +60,7 @@ Change them with `/plugin configure neon-band@neon-band`, then restart Claude Co
 ```
 
 - `avatar` replaces the portrait and `panel` the city behind the band. Both take PNG, JPG, WebP, GIF or SVG files up to 85 KB.
-- `background` replaces the cherry blossoms. The app only allows SVG drawings without photos there, up to 110 KB. `/neon-band background none` leaves the window plain.
+- `background` replaces the night city in the window. The app only allows SVG drawings without photos there, up to 110 KB. `/neon-band background none` keeps the colors and hides the city. If your app cannot show the animated city, you get a still one.
 - Leave out the file to get the built-in picture back.
 
 ## Privacy
@@ -75,6 +76,13 @@ Everything else stays on your computer. The mod saves the last limits, the paths
 - After you switch accounts, an idle chat may show the old limits until its next answer.
 
 ## Changelog
+
+**1.2.0** (2026-12-26)
+
+- New: the night city of the band now fills the whole window and replaces the cherry blossoms, with matching colors for light and dark mode.
+- New: a still version of the city for apps that cannot show the animated one.
+- The two Sakura settings are now called "Neon Night theme" and "Keep the Neon Night theme". Your choices stay as they are.
+- New demo clip.
 
 **1.1.1** (2026-12-26)
 
@@ -105,13 +113,13 @@ claude plugin validate .
 claude plugin test .
 ```
 
-`hooks/register.tsx` connects the band to Claude Code. `logic.ts`, `scene.ts` and `crab.ts` do the drawing, `texts.ts` holds every visible text in both languages, and `images.ts` holds the artwork.
+`hooks/register.tsx` connects the band to Claude Code. `logic.ts`, `scene.ts` and `crab.ts` draw the band, `sky.ts` draws the city behind the window from the outlines in `city.ts`, `look.ts` holds the colors, `texts.ts` holds every visible text in both languages, and `images.ts` holds the artwork.
 
 ## License and artwork
 
 The code is released under the [MIT License](LICENSE), with two exceptions:
 
-- **Artwork.** The girl is fan art of Nazuna Nanakusa from *Call of the Night* (*Yofukashi no Uta*) by Kotoyama, published by Shogakukan. The character belongs to its owners. The artwork in `hooks/images.ts` and `docs/demo.webp` is not covered by the MIT License. If you are a rights holder and want it removed, please open an issue.
+- **Artwork.** The girl is fan art of Nazuna Nanakusa from *Call of the Night* (*Yofukashi no Uta*) by Kotoyama, published by Shogakukan. The character belongs to its owners. The artwork in `hooks/images.ts`, `hooks/city.ts` and `docs/demo.webp` is not covered by the MIT License. If you are a rights holder and want it removed, please open an issue.
 - **`hooks/make-colors.js`** and its type file come from Claude Code's kit for color mods.
 
 This is an unofficial fan project. It is not affiliated with or endorsed by Anthropic, Kotoyama or Shogakukan.

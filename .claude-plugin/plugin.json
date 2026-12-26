@@ -1,6 +1,6 @@
 {
   "name": "neon-band",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Animated band above the prompt with an avatar, a night city and a crab: topic, plan and current step, weekly and 5-hour limit, context, cache and live cost. In English and German.",
   "author": {
     "name": "Kuroame",
@@ -33,19 +33,19 @@
     "animations": {
       "type": "boolean",
       "title": "Animations",
-      "description": "Off: every picture and the cherry blossoms in the background stand still, which also saves power.",
+      "description": "Off: the panel and the night sky stand still, which also saves power.",
       "default": true
     },
     "theme": {
       "type": "boolean",
-      "title": "Sakura look",
-      "description": "Off: the band leaves the colors and background of the app alone.",
+      "title": "Neon Night theme",
+      "description": "The night city behind the conversation, with matching colors. Off: the app keeps its own theme.",
       "default": true
     },
     "lockTheme": {
       "type": "boolean",
-      "title": "Keep the Sakura look",
-      "description": "On: other color mods cannot replace the Sakura look. Off: the look set last wins.",
+      "title": "Keep the Neon Night theme",
+      "description": "On: other color mods cannot replace the Neon Night theme. Off: the look set last wins.",
       "default": false
     },
     "topics": {

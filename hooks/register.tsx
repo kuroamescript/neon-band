@@ -7,7 +7,7 @@ import { c } from './colors'
 import { calmCrab, countAgent, CRAB_H, CRAB_START, crabSvg, moodOfTool, moveCrab, pokeCrab, shownMood } from './crab'
 import { actionOf, AV_H, AV_W, avatarSvg, bandText, CACHE_TTL_MIN, cacheState, cardSvg, chatTip, chipOf, costText, dotsSvg, firstLine, fmtCountdown, fmtWhen, FULL, GIRL_START, iconSvg, judgeable, MOON_SVG, moveGirl, newestLimits, paceOf, parseTopic, petals, planFrom, ponyWarn, pulseSvg, savedLimits, statsH, statsSvg, STATS_W, statusLine, statusOf, tipSvg, topicPrompt, turnInfo, turnText, turnUsd, WHITE } from './logic'
 import type { Icon, View } from './logic'
-import { LOOK, problems, SCENE, SCENE_ID } from './look'
+import { LOOK, problems, SCENE, SCENE_ID, STILL_NIGHT } from './look'
 import { cleanPath, ownScene, PHOTO_MAX, photoType } from './own'
 import { photoScene, SCENE_SVG } from './scene'
 import { languageOf, speak, t } from './texts'
@@ -160,7 +160,14 @@ export const register: Register = (on, options) => {
   if (isFixed) speak(language)
   // Custom pictures, ready to draw: loaded at the start, changed by the /neon-band command. $.store only holds their paths.
   const own: Partial<Record<Field, string>> = {}
-  const look = () => (own.background === 'none' ? { colors: LOOK.colors } : LOOK)
+  let sceneDrawn = false
+  let checked = false
+  let otherTheme = false
+  let useStill = false
+  const look = () => {
+    if (own.background === 'none') return { colors: LOOK.colors }
+    return useStill && !own.background ? { colors: LOOK.colors, backdrop: STILL_NIGHT } : LOOK
+  }
   // Last message sent before there was a surface that could show a topic.
   let unnamed: string | null = null
   // Every image already has a rule for reduced motion; without animations it always applies, for stats and icons also while idle.
@@ -189,7 +196,7 @@ export const register: Register = (on, options) => {
       }))
       $.ui.invalidate('ui.render')
     }
-    // Pictures first, then the look: otherwise the cherry blossoms would flash up at the start. Broken storage must not hold up the start.
+    // Pictures first, then the look: otherwise the skyline would flash up at the start. Broken storage must not hold up the start.
     // Agents counted before a restart never report their end.
     const noAgents = update($, crab, ({ agents, moved, ...rest }) => rest)
     await Promise.all([pictures(), loadLimits($), loadChat($), wakeGirl($), noAgents].map((p: Promise<unknown>) => p.catch(() => {})))
@@ -204,7 +211,7 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'neon-band' }, async ($, e) => {
     const [, field = '', typed = ''] = /^(\S*)\s*([\s\S]*)$/.exec(e.args.trim()) ?? []
     if (!isField(field)) return { text: t.usage }
-    const isBuiltIn = !typed || (field === 'background' && typed === 'petals')
+    const isBuiltIn = !typed || (field === 'background' && (typed === 'night' || typed === 'petals'))
     try {
       const picture = isBuiltIn ? undefined : await loadOwn($, field, typed)
       const saved = await $.store.get('pictures')
@@ -266,13 +273,18 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // Only on request: other color mods (such as tint) cannot replace the Sakura look; mac-glas may always take over.
-  if (options.theme !== false && options.lockTheme === true) on('theme.set', ($, e, next) => next(['neon-band', 'mac-glas'].includes(next.origin.plugin ?? '') ? e : look()))
+  if (options.theme !== false) on('theme.set', (_, e, next) => {
+    const source = next.origin.plugin
+    const locked = options.lockTheme === true
+    otherTheme = source !== 'neon-band' && !locked
+    return next(locked && source !== 'neon-band' ? look() : e)
+  })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
-    if ((e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.scene !== SCENE_ID) return next(e)
+    if ((e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.scene !== SCENE_ID || (e.props.plugin !== 'neon-band' && options.lockTheme !== true)) return next(e)
+    if (e.surface === 'desktop') sceneDrawn = true
     const { Svg } = $.ui.resolve(e)
-    return <Svg source={pic(own.background ?? SCENE)} alt={own.background ? t.ownBackdrop : t.petals} isInteractive />
+    return <Svg source={pic(own.background ?? SCENE)} alt={own.background ? t.ownBackdrop : t.night} isInteractive />
   })
 
   on('prompt.submit', async ($, e, next) => {
@@ -341,6 +353,16 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
+
+    // Some Desktop builds accept a scene but never request it. Fall back once, only for our built-in picture.
+    if (e.surface === 'desktop' && options.theme !== false && !checked && !own.background) {
+      checked = true
+      $.clock.after(1500, async () => {
+        if (sceneDrawn || otherTheme || own.background) return
+        useStill = true
+        await $.theme.set(look()).catch(() => {})
+      })
+    }
 
     const [model, usage, now, last, kept, live, top, steps, act, lastTurn, pony, crabNow, kind] = await Promise.all([$.session.model(), $.session.usage(), $.clock.now(), read($, cacheAt), read($, lastLimits), read($, stepCtx), read($, topic), read($, plan), read($, doing), read($, turn), $.state.get(ponyBand).then((r) => r.value), read($, crab), read($, girl)])
     // Without an own reading (new chat before the first answer) only the saved ones, visibly marked as old.

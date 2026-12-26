@@ -29,12 +29,12 @@ export const fall = (n: number) => stairs(n, bezier(0.42, 0, 1, 1))
 export const picture = (l: Layer, rest = '') => `<image href="${l.src}" x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}"${rest}/>`
 
 /** Divider in the artwork: the city stands on it, everything hangs on this height. */
-const GROUND = 430
+export const GROUND = 430
 /** The city of the artwork reaches this far; on wide bands the part from EAST on repeats. */
 const END = 1092
 const EAST = 547
 
-const SKY = [[18, '#080735'], [96, '#130c45'], [168, '#1f1258'], [240, '#29166a'], [288, '#331a77'], [322, '#471d8c'], [342, '#562096'], [352, '#65229c'], [362, '#8125a9'], [372, '#a726b8'], [382, '#ca2fc5'], [392, '#ef34d1'], [400, '#fb55df'], [408, '#ff78e4'], [430, '#ff8fe8']] as const
+export const SKY = [[18, '#080735'], [96, '#130c45'], [168, '#1f1258'], [240, '#29166a'], [288, '#331a77'], [322, '#471d8c'], [342, '#562096'], [352, '#65229c'], [362, '#8125a9'], [372, '#a726b8'], [382, '#ca2fc5'], [392, '#ef34d1'], [400, '#fb55df'], [408, '#ff78e4'], [430, '#ff8fe8']] as const
 
 /** Groups that blink together, a single path per group: on every redraw each element counts, even the smallest. */
 const groups = (n: number, parts: string[], draw: (d: string, g: number) => string) => Array.from({ length: n }, (_, g) => draw(parts.filter((_, i) => i % n === g).join(''), g)).join('')
@@ -45,9 +45,9 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const STARS = groups(5, Array.from({ length: 90 }, () => `M${Math.round(rnd() * 1500)} ${((-20 - rnd() ** 0.7 * 290) * K).toFixed(1)}h0`), (d, g) => `<path class="s s${g}" d="${d}" stroke-width="${0.8 + g * 0.22}"/>`)
 
 /** Windows where the light goes on and off: [x, y, width, height]. */
-const WINDOWS = [[1036, 351, 14, 15], [1053, 351, 15, 15], [1070, 351, 11, 15], [1054, 372, 15, 14], [1036, 391, 14, 17], [1053, 391, 15, 17], [785, 405, 13, 15], [801, 405, 13, 15], [754, 406, 12, 14], [509, 392, 9, 9], [502, 377, 15, 8], [502, 407, 15, 10], [904, 367, 7, 13], [904, 381, 7, 7], [915, 389, 6, 8], [605, 402, 6, 7], [609, 420, 14, 9], [1005, 371, 12, 8], [350, 385, 9, 9], [1005, 391, 13, 10]]
+export const WINDOWS = [[1036, 351, 14, 15], [1053, 351, 15, 15], [1070, 351, 11, 15], [1054, 372, 15, 14], [1036, 391, 14, 17], [1053, 391, 15, 17], [785, 405, 13, 15], [801, 405, 13, 15], [754, 406, 12, 14], [509, 392, 9, 9], [502, 377, 15, 8], [502, 407, 15, 10], [904, 367, 7, 13], [904, 381, 7, 7], [915, 389, 6, 8], [605, 402, 6, 7], [609, 420, 14, 9], [1005, 371, 12, 8], [350, 385, 9, 9], [1005, 391, 13, 10]]
 /** Red warning lights on roofs and masts. */
-const BEACONS = [[517, 347], [531, 359], [475, 371], [541, 372], [358, 362], [852, 360], [837, 377], [887, 350], [900, 329], [917, 347], [929, 363], [999, 342], [1018, 320], [1066, 320], [1087, 341]]
+export const BEACONS = [[517, 347], [531, 359], [475, 371], [541, 372], [358, 362], [852, 360], [837, 377], [887, 350], [900, 329], [917, 347], [929, 363], [999, 342], [1018, 320], [1066, 320], [1087, 341]]
 
 const TOWN =
   picture(NIGHT.town) +
