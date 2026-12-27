@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { avatarSvg, bandText, cacheState, cardSvg, chatTip, chipOf, fmtCountdown, fmtTokens, GIRL_START, moveGirl, newestLimits, paceOf, parseTopic, prettyModel, savedLimits, statsH, statsSvg, tierOf } from '../hooks/logic'
+import { avatarSvg, bandText, cacheState, cardSvg, chatTip, chipOf, codexBar, codexLimits, fmtCountdown, fmtTokens, GIRL_START, moveGirl, newestLimits, paceOf, parseTopic, prettyModel, savedLimits, statsH, statsSvg, tierOf } from '../hooks/logic'
 import { costText, petals, statusOf, turnInfo, turnText } from '../hooks/logic'
 import type { View } from '../hooks/logic'
 import { SCENE_SVG, STILL } from '../hooks/scene'
@@ -55,7 +55,7 @@ test('SVG: avatar, cache row, escaping, size', () => {
   // The date at the end is not a version number.
   expect(prettyModel('claude-sonnet-4-20250514')).toBe('Sonnet 4')
   expect(prettyModel('claude-haiku-4-5-20251001')).toBe('Haiku 4.5')
-  const v: View = { model: 'claude-<b>-5-5', hasFive: true, five: 42, week: 90, ctx: 18, ctxTokens: 135_000, fiveLeft: '2 h 10', weekReset: 'Sat 10:00', ahead: 11, emptyAt: 'Fri 12:30', atReset: 130, cache: { kind: 'warm', left: 59 * MIN, pct: 98 }, usd: 1.5, turn: null, warn: null, status: statusOf('Band', [], null, true), working: true, stale: false }
+  const v: View = { model: 'claude-<b>-5-5', hasFive: true, five: 42, week: 90, ctx: 18, ctxTokens: 135_000, fiveLeft: '2 h 10', weekReset: 'Sat 10:00', ahead: 11, emptyAt: 'Fri 12:30', atReset: 130, cache: { kind: 'warm', left: 59 * MIN, pct: 98 }, codex: null, usd: 1.5, turn: null, warn: null, status: statusOf('Band', [], null, true), working: true, stale: false }
   const av = avatarSvg(v, GIRL_START)
   expect(av).toContain('data:image/webp;base64,')
   expect(av.length < 131072).toBe(true)
@@ -78,6 +78,12 @@ test('SVG: avatar, cache row, escaping, size', () => {
   expect(statsSvg({ ...v, five: null, fiveLeft: null })).toContain('>5h<')
   expect(statsH({ ...v, five: null })).toBe(statsH(v))
   expect(stats).toContain(' · pace 79%')
+  // Codex only gets a row, and room for it, when its plugin is there.
+  expect(stats).not.toContain('>Codex<')
+  const both = { ...v, codex: { pct: 3, reset: 'Sat 10:00' } }
+  expect(statsSvg(both)).toContain('>Codex<')
+  expect(statsH(both) - statsH(v)).toBe(22)
+  expect(bandText(both)).toContain('Codex 3% · Sat 10:00')
   expect(stats).not.toContain('NaN')
   // No model tip in the band anymore.
   expect(bandText(v)).not.toContain('/model')
@@ -165,4 +171,24 @@ test('Night scene: below the SVG limit, stands still with reduced motion, the ci
   expect(SCENE_SVG.length < 131072).toBe(true)
   expect(SCENE_SVG).toContain(STILL)
   expect(SCENE_SVG.split('href="#more"').length - 1).toBe(4)
+})
+
+test('Codex: finds the limits in its output, shows the fullest window', () => {
+  const now = Date.parse('2026-11-26T12:00:00Z')
+  const at = (h: number) => now / 1000 + h * 3600
+  const reply = (rateLimits: unknown) => `${JSON.stringify({ id: 1, result: {} })}\n${JSON.stringify({ method: 'skills/changed' })}\n${JSON.stringify({ id: 2, result: { rateLimits } })}\n`
+  const full = reply({ primary: { usedPercent: 40, resetsAt: at(2) }, secondary: { usedPercent: 12, resetsAt: at(90) } })
+  // The answer arrives in pieces: nothing is read before its line is complete.
+  expect(codexLimits(full.slice(0, -1))).toBeNull()
+  const both = codexLimits(full)!
+  expect(both.map((l) => l.percentUsed)).toEqual([40, 12])
+  expect(codexBar(both, now)).toEqual({ pct: 40, reset: '2 h 00' })
+  // The short window has expired: the long one counts.
+  expect(codexBar(both, now + 3 * 3_600_000)?.pct).toBe(12)
+  // All expired: unknown, the row stays.
+  expect(codexBar(both, now + 100 * 3_600_000)).toEqual({ pct: null, reset: null })
+  // Not signed in, or nothing to report: no bar.
+  expect(codexLimits('{"id":2,"error":{"code":-32600,"message":"no account"}}\n')).toEqual([])
+  expect(codexLimits(reply({ primary: null, secondary: null }))).toEqual([])
+  expect(codexBar([], now)).toBeNull()
 })

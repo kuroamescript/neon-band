@@ -17,7 +17,7 @@ export type Pony = { openCallers: string[]; tests: { state: 'none' | 'pass' | 'f
 
 declare module 'claude-code' {
   interface PluginState {
-    'neon-band': { cacheAt: number; limits: Limit[]; stepCtx: number | null; topic: string | null; plan: Step[]; doing: string | null; turn: Turn | null; crab: Crab; girl: Girl }
+    'neon-band': { cacheAt: number; limits: Limit[]; codex: Limit[]; stepCtx: number | null; topic: string | null; plan: Step[]; doing: string | null; turn: Turn | null; crab: Crab; girl: Girl }
     ponytail: { band: Pony }
   }
 }

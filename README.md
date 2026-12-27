@@ -2,10 +2,10 @@
 
 <p align="center">An animated status band for Claude Code: what Claude is doing, how much of your limits is left, and what it costs, in a neon city at night.</p>
 
-<p align="center"><b>Version 1.2.0</b> · <a href="#changelog">What changed</a></p>
+<p align="center"><b>Version 1.3.0</b> · <a href="#changelog">What changed</a></p>
 
 <p align="center">
-  <img src="docs/demo.webp" width="900" alt="A window with a neon city at night as its background: moon, drifting clouds and a skyline in a pink glow. The view moves in on the band above the prompt while Claude works through a four-step plan. The girl talks, the crab reads, types and hammers, three baby crabs join it while three agents run, and the bars for limits, context and cache fill up.">
+  <img src="docs/demo.webp" width="900" alt="A window with a neon city at night as its background: moon, drifting clouds, a tower crane and a skyline in a pink glow. The view moves in on the band above the prompt while Claude works through a four-step plan. The girl talks, the crab reads, types and hammers, three baby crabs join it while three agents run, and the bars for limits, context, cache and Codex fill up.">
 </p>
 
 <p align="center"><sub>Recorded from the mod itself, with sample data.</sub></p>
@@ -32,6 +32,7 @@ Then start a new session.
 - **5-hour and weekly limit.** The white mark in the weekly bar is the level you would be at with even use. Below it is a forecast for the reset, or the time you will run out.
 - **Context.** How full the chat is. The band warns you from 80%.
 - **Cache.** How long the prompt cache stays warm. After that, your next message reads the whole chat again and uses up more of your limit.
+- **Codex limit.** Only if you use the [Codex plugin](https://github.com/openai/codex-plugin-cc): how much of your Codex limit is used and when it resets. With two limit windows, the fuller one is shown.
 - **Cost.** For the session and for the current turn, updated while Claude works.
 - **Two characters.** The girl talks while Claude works and starts to sweat when a limit runs low. The crab has its own animation for thinking, reading, writing, running commands, errors and success. You can click it.
 - **A night city for the whole window.** The city of the band continues behind the conversation: clouds drift by, windows light up and go dark, and now and then a shooting star crosses the sky. You can turn it off or use your own drawing.
@@ -49,6 +50,7 @@ Change them with `/plugin configure neon-band@neon-band`, then restart Claude Co
 | Animations | on | Off: everything stands still, which also saves power. "Reduce motion" in your system settings does the same. |
 | Neon Night theme | on | The night city behind the conversation, with indigo surfaces and cyan accents. In light mode the city lies in a pale lavender haze. Off: the app keeps its own theme and you only get the band. |
 | Keep the Neon Night theme | off | On: other color mods cannot replace the Neon Night theme. |
+| Codex limit | on | The Codex bar below the cache. It only appears if the Codex plugin is installed and turned on. |
 | Topic by Haiku | on | See [Privacy](#privacy). |
 
 ## Your own pictures
@@ -60,12 +62,14 @@ Change them with `/plugin configure neon-band@neon-band`, then restart Claude Co
 ```
 
 - `avatar` replaces the portrait and `panel` the city behind the band. Both take PNG, JPG, WebP, GIF or SVG files up to 85 KB.
-- `background` replaces the night city in the window. The app only allows SVG drawings without photos there, up to 110 KB. `/neon-band background none` keeps the colors and hides the city. If your app cannot show the animated city, you get a still one.
+- `background` replaces the night city in the window. The app only allows SVG drawings without photos there, up to 110 KB. `/neon-band background none` keeps the colors and hides the city.
 - Leave out the file to get the built-in picture back.
 
 ## Privacy
 
 To name the topic, the band sends each new message (the first 2,500 characters) to Claude Haiku through your own Claude account. That counts towards your usage. Turn off **Topic by Haiku** and nothing is sent; the band then shows the first line of your first message.
+
+If you use the Codex plugin, the band starts the Codex program on your computer to ask for your limit, every two minutes at most. Codex gets the number from OpenAI with its own sign-in; the band never sees your sign-in, and none of your messages are sent. Turn off **Codex limit** and Codex is not asked.
 
 Everything else stays on your computer. The mod saves the last limits, the paths of your own pictures, and the topic and cache time of each chat. Topic and cache time are deleted after 30 days without activity.
 
@@ -76,6 +80,14 @@ Everything else stays on your computer. The mod saves the last limits, the paths
 - After you switch accounts, an idle chat may show the old limits until its next answer.
 
 ## Changelog
+
+**1.3.0** (2026-12-27)
+
+- New: a bar below the cache shows how much of your Codex limit is used, if you use the Codex plugin. You can turn it off.
+- The night city behind the window is redrawn, with a tower crane, lit windows, haze between the houses and softer clouds.
+- Fixed: a dark block behind the band and the prompt could cut off the city.
+- Fixed: a darker stripe behind the conversation.
+- New demo clip.
 
 **1.2.0** (2026-12-26)
 
@@ -113,7 +125,7 @@ claude plugin validate .
 claude plugin test .
 ```
 
-`hooks/register.tsx` connects the band to Claude Code. `logic.ts`, `scene.ts` and `crab.ts` draw the band, `sky.ts` draws the city behind the window from the outlines in `city.ts`, `look.ts` holds the colors, `texts.ts` holds every visible text in both languages, and `images.ts` holds the artwork.
+`hooks/register.tsx` connects the band to Claude Code. `logic.ts`, `scene.ts` and `crab.ts` draw the band, `sky.ts` draws the city behind the window from the shapes in `city.ts`, `look.ts` holds the colors, `texts.ts` holds every visible text in both languages, and `images.ts` holds the artwork.
 
 ## License and artwork
 

@@ -2,7 +2,7 @@
 import type { ThemeSetArgs } from 'claude-code'
 
 import { makeColors } from './make-colors.js'
-export { SCENE, STILL_NIGHT } from './sky'
+export { SCENE } from './sky'
 
 const ROLES = { danger: '#e5484d', success: '#3fa56b', warning: '#d9a441', pro: '#b57edc' }
 export const { theme, problems } = makeColors({
@@ -40,5 +40,8 @@ export const SCENE_ID = 'neon-night'
 export const LOOK: ThemeSetArgs = {
   colors: theme,
   // blur 0: a blur over the city would be recomputed for every frame and costs more than everything else combined.
-  backdrop: { scene: SCENE_ID, glass: { blur: 0, opacity: 0.54 } },
+  // opacity 0: the desktop app lays this veil behind the chat column only, a dark stripe across the city. The scene has a veil of its own.
+  backdrop: { scene: SCENE_ID, glass: { blur: 0, opacity: 0 } },
 }
+/** A person's own drawing has no veil of its own, so text over it needs the one of the app. */
+export const OWN_LOOK: ThemeSetArgs = { ...LOOK, backdrop: { scene: SCENE_ID, glass: { blur: 0, opacity: 0.54 } } }

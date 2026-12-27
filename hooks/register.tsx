@@ -5,9 +5,9 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { c } from './colors'
 import { calmCrab, countAgent, CRAB_H, CRAB_START, crabSvg, moodOfTool, moveCrab, pokeCrab, shownMood } from './crab'
-import { actionOf, AV_H, AV_W, avatarSvg, bandText, CACHE_TTL_MIN, cacheState, cardSvg, chatTip, chipOf, costText, dotsSvg, firstLine, fmtCountdown, fmtWhen, FULL, GIRL_START, iconSvg, judgeable, MOON_SVG, moveGirl, newestLimits, paceOf, parseTopic, petals, planFrom, ponyWarn, pulseSvg, savedLimits, statsH, statsSvg, STATS_W, statusLine, statusOf, tipSvg, topicPrompt, turnInfo, turnText, turnUsd, WHITE } from './logic'
+import { actionOf, AV_H, AV_W, avatarSvg, bandText, CACHE_TTL_MIN, cacheState, cardSvg, chatTip, chipOf, CODEX_ASK, codexBar, codexLimits, costText, dotsSvg, firstLine, fmtCountdown, fmtWhen, FULL, GIRL_START, iconSvg, judgeable, MOON_SVG, moveGirl, newestLimits, paceOf, parseTopic, petals, planFrom, ponyWarn, pulseSvg, savedLimits, statsH, statsSvg, STATS_W, statusLine, statusOf, tipSvg, topicPrompt, turnInfo, turnText, turnUsd, WHITE } from './logic'
 import type { Icon, View } from './logic'
-import { LOOK, problems, SCENE, SCENE_ID, STILL_NIGHT } from './look'
+import { LOOK, OWN_LOOK, problems, SCENE, SCENE_ID } from './look'
 import { cleanPath, ownScene, PHOTO_MAX, photoType } from './own'
 import { photoScene, SCENE_SVG } from './scene'
 import { languageOf, speak, t } from './texts'
@@ -17,6 +17,8 @@ import type { Mood } from '../types'
 const cacheAt = atom({ plugin: 'neon-band', key: 'cacheAt' } as const, 0)
 // Account limits last measured, from $.store; loaded at the start and every minute, so drawing never waits for storage.
 const lastLimits = atom({ plugin: 'neon-band', key: 'limits' } as const, [])
+// Codex's limits, also from $.store. Empty without its plugin: then there is no bar.
+const codex = atom({ plugin: 'neon-band', key: 'codex' } as const, [])
 // Context of the last answer in the running turn: $.session.usage() only measures again at the end of the turn (session.measure).
 const stepCtx = atom({ plugin: 'neon-band', key: 'stepCtx' } as const, null)
 // Status line: topic (Haiku, otherwise first line of the message), plan from update_plan/TodoWrite, current tool call.
@@ -67,6 +69,42 @@ async function loadLimits($: EngineInterface) {
   const saved = await $.store.get('limits')
   // Expired ones stay in: drawing turns them into "–" instead of a missing row.
   await update($, lastLimits, () => savedLimits(saved, 0))
+}
+
+// The same for Codex, with the time of the reading; null without its plugin.
+async function loadCodex($: EngineInterface) {
+  const plugins = await $.settings.read({ key: 'enabledPlugins' })
+  if (!Object.entries(plugins ?? {}).some(([id, isOn]) => id.startsWith('codex@') && isOn)) return null
+  const saved = (await $.store.get('codex')) as { at?: number; limits?: unknown } | undefined
+  const limits = savedLimits(saved?.limits, 0)
+  await update($, codex, () => limits)
+  return { at: Number(saved?.at) || 0, limits }
+}
+
+// Codex answers itself, with its own sign-in: this starts it for about a second. Every two minutes at most, no matter how many chats are open.
+async function askCodex($: EngineInterface) {
+  const [saved, now] = await Promise.all([loadCodex($), $.clock.now()])
+  if (!saved || now - saved.at < 120_000) return
+  await $.store.set('codex', { ...saved, at: now })
+  const { platform } = await $.session.info()
+  const { token } = await $.process.open({ argv: [...(platform === 'windows' ? ['cmd', '/c'] : []), 'codex', 'app-server'], cwd: await homeOf($) })
+  // Closing also ends a read that is still waiting.
+  const close = () => $.process.close({ token }).catch(() => {})
+  $.clock.after(15_000, close)
+  try {
+    await $.process.send({ token, text: CODEX_ASK })
+    for (let out = ''; ; ) {
+      const piece = await $.process.read({ token })
+      if ('exit' in piece) return
+      if (piece.stream === 'stdout' && 'text' in piece) out += piece.text
+      const limits = codexLimits(out)
+      if (!limits) continue
+      await $.store.set('codex', { at: now, limits })
+      return void (await update($, codex, () => limits))
+    }
+  } finally {
+    await close()
+  }
 }
 
 // Topic and cache time of the chat from $.store; whatever the band already shows stays.
@@ -160,13 +198,11 @@ export const register: Register = (on, options) => {
   if (isFixed) speak(language)
   // Custom pictures, ready to draw: loaded at the start, changed by the /neon-band command. $.store only holds their paths.
   const own: Partial<Record<Field, string>> = {}
-  let sceneDrawn = false
-  let checked = false
-  let otherTheme = false
-  let useStill = false
+  let withCodex = false
   const look = () => {
     if (own.background === 'none') return { colors: LOOK.colors }
-    return useStill && !own.background ? { colors: LOOK.colors, backdrop: STILL_NIGHT } : LOOK
+    // Always a scene, even if the app is slow to ask for it: over any other kind of backdrop it keeps the area around the prompt opaque, as a dark block.
+    return own.background ? OWN_LOOK : LOOK
   }
   // Last message sent before there was a surface that could show a topic.
   let unnamed: string | null = null
@@ -182,6 +218,7 @@ export const register: Register = (on, options) => {
     // Times left (5h window, cache) count down by the minute, and other chats use up the limits too.
     $.clock.every(60_000, async () => {
       await loadLimits($).catch(() => {})
+      if (withCodex) await loadCodex($).catch(() => {})
       $.ui.invalidate('ui.render')
     })
     const unpainted = problems.find((line) => line.startsWith("Desktop won't paint"))
@@ -274,15 +311,11 @@ export const register: Register = (on, options) => {
   })
 
   if (options.theme !== false) on('theme.set', (_, e, next) => {
-    const source = next.origin.plugin
-    const locked = options.lockTheme === true
-    otherTheme = source !== 'neon-band' && !locked
-    return next(locked && source !== 'neon-band' ? look() : e)
+    return next(options.lockTheme === true && next.origin.plugin !== 'neon-band' ? look() : e)
   })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
     if ((e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.scene !== SCENE_ID || (e.props.plugin !== 'neon-band' && options.lockTheme !== true)) return next(e)
-    if (e.surface === 'desktop') sceneDrawn = true
     const { Svg } = $.ui.resolve(e)
     return <Svg source={pic(own.background ?? SCENE)} alt={own.background ? t.ownBackdrop : t.night} isInteractive />
   })
@@ -340,6 +373,8 @@ export const register: Register = (on, options) => {
       if (e.reason === 'answer') await update($, plan, (old) => (old.some((s) => s.status === 'pending') ? old : old.map((s) => ({ ...s, status: 'completed' as const }))))
       await Promise.all([update($, doing, () => null), update($, turn, (t) => (t ? { ...t, ms: e.durationMs, usd: turnUsd(t, usd) } : null))])
       $.ui.invalidate('ui.render')
+      // Claude may just have used Codex.
+      if (withCodex) void askCodex($).catch(() => {})
     }
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -354,17 +389,13 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
 
-    // Some Desktop builds accept a scene but never request it. Fall back once, only for our built-in picture.
-    if (e.surface === 'desktop' && options.theme !== false && !checked && !own.background) {
-      checked = true
-      $.clock.after(1500, async () => {
-        if (sceneDrawn || otherTheme || own.background) return
-        useStill = true
-        await $.theme.set(look()).catch(() => {})
-      })
+    // Asked from here and not at the start: without a surface (claude -p) nobody sees the bar.
+    if (options.codex !== false && !withCodex) {
+      withCodex = true
+      $.clock.after(0, () => askCodex($).catch(() => {}))
     }
 
-    const [model, usage, now, last, kept, live, top, steps, act, lastTurn, pony, crabNow, kind] = await Promise.all([$.session.model(), $.session.usage(), $.clock.now(), read($, cacheAt), read($, lastLimits), read($, stepCtx), read($, topic), read($, plan), read($, doing), read($, turn), $.state.get(ponyBand).then((r) => r.value), read($, crab), read($, girl)])
+    const [model, usage, now, last, kept, codexKept, live, top, steps, act, lastTurn, pony, crabNow, kind] = await Promise.all([$.session.model(), $.session.usage(), $.clock.now(), read($, cacheAt), read($, lastLimits), read($, codex), read($, stepCtx), read($, topic), read($, plan), read($, doing), read($, turn), $.state.get(ponyBand).then((r) => r.value), read($, crab), read($, girl)])
     // Without an own reading (new chat before the first answer) only the saved ones, visibly marked as old.
     const stale = !usage.rateLimits.length
     const known = newestLimits(usage.rateLimits, kept)
@@ -396,6 +427,7 @@ export const register: Register = (on, options) => {
       emptyAt: pace?.emptyAt ? fmtWhen(new Date(pace.emptyAt).toISOString()) : null,
       atReset: pace?.atReset ?? null,
       cache,
+      codex: codexBar(codexKept, now),
       usd,
       turn: turnInfo(lastTurn, usd, now),
       warn,

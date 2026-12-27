@@ -133,6 +133,8 @@ export type View = {
   /** Forecast: expected weekly level at the reset in %, null without fresh values */
   atReset: number | null
   cache: CacheState
+  /** Codex's fullest limit window, null without the Codex plugin; `pct` is null once every window has expired */
+  codex: { pct: number | null; reset: string | null } | null
   usd: number | null
   turn: TurnInfo | null
   /** Cold cache or full chat, otherwise null */
@@ -309,14 +311,16 @@ function cacheText(c: CacheState, tokens: number | null): string {
   return `${fmtCountdown(c.left)} · ${size}`
 }
 
+const codexText = ({ pct, reset }: NonNullable<View['codex']>) => `${pctText(pct)}${reset ? ' · ' + reset : ''}`
+
 const ROW = 22
-/** Height of the stats: without a 5h window (not every account reports one) its row goes away. */
-export const statsH = (v: View) => 50 + ROW * (v.hasFive ? 4 : 3)
+/** Height of the stats: the rows for the 5h window (not every account reports one) and for Codex are only there when needed. */
+export const statsH = (v: View) => 50 + ROW * (3 + (v.hasFive ? 1 : 0) + (v.codex ? 1 : 0))
 
 /** Weekly limit used up: the reset it stays empty until, otherwise null. */
 const emptyUntil = (v: View) => (v.week !== null && v.week >= 100 ? v.weekReset : null)
 
-/** The stats on the right: model, 5h, week (the line and "pace" = even use), context, cache, weekly forecast. Costs are in the footer. */
+/** The stats on the right: model, 5h, week (the line and "pace" = even use), context, cache, Codex, weekly forecast. Costs are in the footer. */
 export function statsSvg(v: View): string {
   const h = statsH(v)
   const until = emptyUntil(v)
@@ -340,6 +344,7 @@ export function statsSvg(v: View): string {
     bar(next(), t.week, v.week, v.week === null ? '' : barColor(v.week), `${pctText(v.week, v.stale)}${even === null ? '' : ` · ${t.target} ${pctText(even)}`}`, v.stale, even) +
     bar(next(), t.context, v.ctx, v.ctx === null ? '' : barColor(v.ctx), pctText(v.ctx)) +
     bar(next(), 'Cache', v.cache.kind === 'unknown' ? null : v.cache.kind === 'cold' ? 100 : v.cache.pct, CACHE_COLOR[v.cache.kind], cacheText(v.cache, v.ctxTokens)) +
+    (!v.codex ? '' : bar(next(), 'Codex', v.codex.pct, v.codex.pct === null ? '' : barColor(v.codex.pct), codexText(v.codex))) +
     (text &&
       `<g transform="translate(0 ${h - 17}) scale(.667)"><path class="up" fill="none" stroke="${alarm ? '#f2a07a' : c.soft}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m2 17 7-7 5 5 8-9m-6 0h6v6"/></g>` +
         `<text x="22" y="${h - 5}" fill="${alarm ? '#f2a07a' : c.soft}">${esc(text)}<tspan dx="5" fill="#fff" font-weight="650">${esc(value)}</tspan></text>`) +
@@ -352,7 +357,7 @@ export function bandText(v: View): string {
   const five = !v.hasFive ? '' : ` · 5h ${pctText(v.five, v.stale)}`
   const until = emptyUntil(v)
   const week = until ? ` (${t.emptyUntil(until)})` : v.emptyAt ? ` (${t.emptyAbout(v.emptyAt)})` : v.atReset === null ? '' : ` (${t.forecast(pctText(v.atReset))})`
-  return `✿ ${prettyModel(v.model)} · ${costText(v.usd)}${five} · ${t.week} ${pctText(v.week, v.stale)}${week} · ${t.context} ${pctText(v.ctx)} · Cache ${cacheText(v.cache, v.ctxTokens)}${v.warn ? ' │ ' + v.warn.text : ''}`
+  return `✿ ${prettyModel(v.model)} · ${costText(v.usd)}${five} · ${t.week} ${pctText(v.week, v.stale)}${week} · ${t.context} ${pctText(v.ctx)} · Cache ${cacheText(v.cache, v.ctxTokens)}${v.codex ? ` · Codex ${codexText(v.codex)}` : ''}${v.warn ? ' │ ' + v.warn.text : ''}`
 }
 
 // --- Footer: cost and duration, live ---
@@ -402,6 +407,32 @@ export function newestLimits(own: readonly Limit[], saved: readonly Limit[]): Li
   }
   const all = [...own, ...saved]
   return all.filter((r) => !all.some((o) => o.kind === r.kind && isNewer(o, r)))
+}
+
+// --- Codex: its own limits, for people who use its plugin ---
+/** What `codex app-server` has to be asked on its input, one message per line. */
+export const CODEX_ASK = [{ id: 1, method: 'initialize', params: { clientInfo: { name: 'neon-band', title: null, version: '1' } } }, { method: 'initialized' }, { id: 2, method: 'account/rateLimits/read' }].map((m) => JSON.stringify(m) + '\n').join('')
+
+/** Its output so far → the limit windows; null while the answer is not there yet, empty if Codex has none to report (not signed in, API key). */
+export function codexLimits(out: string): Limit[] | null {
+  // Whatever follows the last line break is not complete yet.
+  for (const line of out.split('\n').slice(0, -1)) {
+    if (!line.startsWith('{')) continue
+    const { id, result } = JSON.parse(line)
+    if (id !== 2) continue
+    return [result?.rateLimits?.primary, result?.rateLimits?.secondary]
+      .filter((w) => typeof w?.usedPercent === 'number')
+      .map((w) => ({ kind: 'codex', percentUsed: w.usedPercent, ...(typeof w.resetsAt === 'number' && { resetsAt: new Date(w.resetsAt * 1000).toISOString() }) }))
+  }
+  return null
+}
+
+/** The window that is used up the most stops the work first, so that one gets the bar. */
+export function codexBar(windows: Limit[], now: number): View['codex'] {
+  if (!windows.length) return null
+  const top = savedLimits(windows, now).sort((a, b) => b.percentUsed - a.percentUsed)[0]
+  const left = Date.parse(top?.resetsAt ?? '') - now
+  return { pct: top?.percentUsed ?? null, reset: isNaN(left) ? null : left < 24 * 60 * MIN ? fmtCountdown(left) : fmtWhen(top!.resetsAt!) }
 }
 
 // --- Status: topic, plan step and what Claude is doing ---

@@ -1,6 +1,6 @@
 {
   "name": "neon-band",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Animated band above the prompt with an avatar, a night city and a crab: topic, plan and current step, weekly and 5-hour limit, context, cache and live cost. In English and German.",
   "author": {
     "name": "Kuroame",
@@ -47,6 +47,12 @@
       "title": "Keep the Neon Night theme",
       "description": "On: other color mods cannot replace the Neon Night theme. Off: the look set last wins.",
       "default": false
+    },
+    "codex": {
+      "type": "boolean",
+      "title": "Codex limit",
+      "description": "Only if you use the Codex plugin: a bar below the cache shows how much of your Codex limit is used. The band asks the Codex program on your computer. Off: no bar, and Codex is not asked.",
+      "default": true
     },
     "topics": {
       "type": "boolean",

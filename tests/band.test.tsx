@@ -682,6 +682,8 @@ test('/neon-band background: drawing, nothing, the night skyline again', async (
   expect((await own.see()).window?.alt).toBe('City under the moon')
   // Start, drawing, nothing (colors only), the night skyline.
   expect(own.themes.map((x) => x !== undefined)).toEqual([true, true, false, true])
+  // The veil of the app only for the person's own drawing: the city brings its own.
+  expect(own.themes.map((x) => x && JSON.parse(x).glass.opacity)).toEqual([0, 0.54, undefined, 0])
   await own.end()
 })
 
@@ -730,21 +732,19 @@ test('Agents: babies and number appear with each start and leave with each end, 
   await ui.unmount()
 })
 
-for (const drawsScene of [true, false])
-  test(`Desktop requests the night scene: ${drawsScene}, only use a still skyline when needed`, async ($, on) => {
-    const clock = mock.clock(on, { now: NOW })
-    const themes: string[] = []
-    engine(on, () => ({ rateLimits: SAVED, context: { window: 200_000 } }), {}, null, themes)
-    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    const scene = drawsScene ? await $.ui.mount({ plugin: 'neon-band', surface: 'desktop', component: 'Backdrop', props: { scene: 'neon-night', plugin: 'neon-band', glass: false } } as never) : null
-    if (scene) expect((await scene.find({ type: 'Svg' }))?.props?.alt).toBe('City under the moon')
-    await clock.advance(3000)
-    expect(themes).toHaveLength(drawsScene ? 1 : 2)
-    expect(themes.at(-1)?.includes('"vector"')).toBe(!drawsScene)
-    await scene?.unmount()
-    await ui.unmount()
-  })
+test('Desktop is slow to ask for the night scene: it stays the backdrop, because only a scene gets the glass', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const themes: string[] = []
+  engine(on, () => ({ rateLimits: SAVED, context: { window: 200_000 } }), {}, null, themes)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await clock.advance(30_000)
+  expect(themes.map((x) => JSON.parse(x))).toEqual([{ scene: 'neon-night', glass: { blur: 0, opacity: 0 } }])
+  const scene = await $.ui.mount({ plugin: 'neon-band', surface: 'desktop', component: 'Backdrop', props: { scene: 'neon-night', plugin: 'neon-band', glass: false } } as never)
+  expect((await scene.find({ type: 'Svg' }))?.props?.alt).toBe('City under the moon')
+  await scene.unmount()
+  await ui.unmount()
+})
 
 test('Locked Neon Night keeps its skyline even when mac-glas sets a theme', { plugins: [{ ...OTHER, name: 'mac-glas' }], options: { lockTheme: true } }, async ($, on) => {
   const seen: string[] = []
@@ -753,3 +753,38 @@ test('Locked Neon Night keeps its skyline even when mac-glas sets a theme', { pl
   expect(seen).toHaveLength(2)
   expect(seen.every(s => s.includes('neon-night'))).toBe(true)
 })
+
+for (const [name, plugins, options, asks, shows] of [
+  ['with its plugin', { 'codex@openai-codex': true }, {}, 1, true],
+  ['plugin switched off', { 'codex@openai-codex': false }, {}, 0, false],
+  ['without its plugin', {}, {}, 0, false],
+  ['bar switched off', { 'codex@openai-codex': true }, { codex: false }, 0, false],
+] as const)
+  test(`Codex, ${name}: ${shows ? 'asked once, bar below the cache' : 'not asked, no bar'}`, { options }, async ($, on) => {
+    const store: Record<string, unknown> = {}
+    const clock = mock.clock(on, { now: NOW })
+    engine(on, () => ({ rateLimits: SAVED, context: { window: 200_000 } }), store, null)
+    on('settings.read', () => ({ value: { enabledPlugins: plugins } }) as never)
+    on('session.info', () => ({ value: { platform: 'linux' } }) as never)
+    const opened: string[] = []
+    let sent = ''
+    let closed = 0
+    on('process.open', (_, e) => (opened.push(e.argv.join(' ')), { value: { token: 'child', pid: 1 } }) as never)
+    on('process.send', (_, e) => ((sent += e.text), { value: undefined }) as never)
+    on('process.read', () => ({ value: { stream: 'stdout', text: `{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":3,"resetsAt":${NOW / 1000 + 7230}},"secondary":null}}}\n` } }) as never)
+    on('process.close', () => (closed++, { value: undefined }) as never)
+    await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount(BAND)
+    await clock.advance(10)
+    await new Promise((done) => setTimeout(done, 50))
+    expect(opened).toEqual(asks ? ['codex app-server'] : [])
+    const t = await line(ui)
+    if (shows) {
+      expect(sent).toContain('account/rateLimits/read')
+      expect(closed >= 1).toBe(true)
+      expect(t).toContain('Codex 3% · 2 h 00')
+      // The reading is shared: another chat within two minutes does not start Codex again.
+      expect((store.codex as { limits: unknown[] }).limits).toHaveLength(1)
+    } else expect(t).not.toContain('Codex')
+    await ui.unmount()
+  })
